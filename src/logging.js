@@ -41,6 +41,12 @@ export function resolveOpenCodeDbPath() {
 
 export function openReflectionDb(dbPath) {
   const db = new DatabaseSync(dbPath)
+  // Reflection writes happen on the hot path (system.transform / session end).
+  // Concurrent OpenCode processes (server + `opencode run` + subagents) can all
+  // write this DB at once; without a busy timeout SQLite fails immediately with
+  // SQLITE_BUSY ("database is locked"). Keep the write serialized and retried.
+  db.exec("PRAGMA busy_timeout = 10000;")
+  db.exec("PRAGMA journal_mode = WAL;")
   db.exec(`
     CREATE TABLE IF NOT EXISTS prompt_dump (
       session_id         TEXT    NOT NULL,
